@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tic Tac Toe — AI + Scoreboard (Fixed)</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #0d1117;
+    color: #fff;
+    text-align: center;
+    padding-top: 30px;
+  }
+
+  #board {
+    width: 300px;
+    margin: 20px auto;
+    display: grid;
+    grid-template-columns: repeat(3, 100px);
+    gap: 5px;
+  }
+
+  .cell {
+    width: 100px;
+    height: 100px;
+    background: #161b22;
+    font-size: 48px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    border-radius: 8px;
+  }
+
+  .cell:hover { background: #1f2937; }
+  .cell.disabled { pointer-events: none; }
+  .winner { background: #22c55e !important; }
+
+  button {
+    margin: 10px 6px;
+    padding: 10px 15px;
+    border: none;
+    border-radius: 6px;
+    background: #2563eb;
+    color: white;
+    cursor: pointer;
+  }
+
+  button:hover { opacity: 0.9; }
+
+  #score { margin-top: 15px; font-size: 18px; }
+</style>
+</head>
+<body>
+
+<h1>Tic Tac Toe</h1>
+
+<label>
+  <input type="checkbox" id="aiToggle">
+  Play vs AI
+</label>
+
+<div id="board"></div>
+
+<div id="status" style="font-size:22px; margin-top:10px;">Turn: X</div>
+
+<div id="score">X: 0 • O: 0 • Draws: 0</div>
+
+<button onclick="nextRound()">Next Round</button>
+<button onclick="resetAll()">Reset Game</button>
+
+<script>
+  let board = Array(9).fill(null);
+  let current = "X";
+  let running = true;
+
+  let scores = { X: 0, O: 0, D: 0 };
+
+  const boardEl = document.getElementById("board");
+
+  function render() {
+    boardEl.innerHTML = "";
+    board.forEach((val, i) => {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.dataset.index = i;
+      cell.textContent = val || "";
+      cell.onclick = () => makeMove(i);
+      boardEl.appendChild(cell);
+    });
+  }
+
+  function makeMove(i) {
+    if (!running || board[i]) return;
+
+    board[i] = current;
+    render();
+
+    const result = checkWinner(board);
+
+    if (result) {
+      handleResult(result);
+      return;
+    }
+
+    current = current === "X" ? "O" : "X";
+    updateStatus("Turn: " + current);
+
+    if (document.getElementById("aiToggle").checked && current === "O") {
+      setTimeout(() => {
+        const move = bestMove(board);
+        // safety check in case bestMove returns undefined
+        if (move == null || board[move] !== null) {
+          // fallback: pick first empty
+          const fallback = board.findIndex(x => x === null);
+          if (fallback === -1) return;
+          board[fallback] = "O";
+        } else {
+          board[move] = "O";
+        }
+        render();
+        const res2 = checkWinner(board);
+        if (res2) { handleResult(res2); return; }
+        current = "X";
+        updateStatus("Turn: X");
+      }, 250);
+    }
+  }
+
+  function updateStatus(text) {
+    document.getElementById("status").textContent = text;
+  }
+
+  function handleResult(result) {
+    running = false;
+
+    if (result.player === "draw") {
+      updateStatus("Draw!");
+      scores.D++;
+    } else {
+      updateStatus(result.player + " Wins!");
+      scores[result.player]++;
+      highlightCells(result.line);
+    }
+
+    updateScore();
+  }
+
+  function highlightCells(line) {
+    line.forEach(i => {
+      const cell = document.querySelector(`[data-index="${i}"]`);
+      if (cell) cell.classList.add("winner");
+    });
+  }
+
+  function updateScore() {
+    document.getElementById("score").textContent =
+      `X: ${scores.X} • O: ${scores.O} • Draws: ${scores.D}`;
+  }
+
+  // ---------- FIXED checkWinner ----------
+  function checkWinner(brd) {
+    const wins = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+
+    for (let [a, c, d] of wins) {
+      if (brd[a] && brd[a] === brd[c] && brd[a] === brd[d]) {
+        return { player: brd[a], line: [a, c, d] };
+      }
+    }
+
+    if (brd.every(x => x !== null)) return { player: "draw" };
+
+    return null;
+  }
+  // ---------- end fixed function ----------
+
+  /* ============ AI (Minimax) ============ */
+  function bestMove(b) {
+    const empty = b.reduce((c,x,i)=> x===null ? c.concat(i) : c, []);
+
+    // if empty, pick center
+    if (empty.length === 9) return 4;
+
+    function minimax(board, isMax) {
+      const result = checkWinner(board);
+      if (result) {
+        if (result.player === "O") return 1;
+        if (result.player === "X") return -1;
+        if (result.player === "draw") return 0;
+      }
+
+      const scoresList = [];
+      for (let i = 0; i < 9; i++) {
+        if (board[i] === null) {
+          board[i] = isMax ? "O" : "X";
+          scoresList.push( minimax(board, !isMax) );
+          board[i] = null;
+        }
+      }
+
+      return isMax ? Math.max(...scoresList) : Math.min(...scoresList);
+    }
+
+    let bestScore = -Infinity;
+    let move = null;
+
+    empty.forEach(i => {
+      b[i] = "O";
+      let score = minimax(b, false);
+      b[i] = null;
+      if (score > bestScore) {
+        bestScore = score;
+        move = i;
+      }
+    });
+
+    return move;
+  }
+
+  /* ============ Controls ============ */
+
+  function nextRound() {
+    board = Array(9).fill(null);
+    running = true;
+    current = "X";
+    updateStatus("Turn: X");
+    render();
+  }
+
+  function resetAll() {
+    scores = { X: 0, O: 0, D: 0 };
+    nextRound();
+    updateScore();
+  }
+
+  render();
+</script>
+
+</body>
+</html>
